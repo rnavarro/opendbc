@@ -2,7 +2,7 @@ from opendbc.can import CANPacker
 from opendbc.car import Bus, DT_CTRL
 from opendbc.car.lateral import apply_meas_steer_torque_limits
 from opendbc.car.chrysler import chryslercan
-from opendbc.car.chrysler.values import RAM_CARS, CarControllerParams, ChryslerFlags, RAM_DT
+from opendbc.car.chrysler.values import CAR, RAM_CARS, CarControllerParams, ChryslerFlags, RAM_DT
 from opendbc.car.interfaces import CarControllerBase
 
 from opendbc.sunnypilot.car.chrysler.carcontroller_ext import CarControllerExt
@@ -38,7 +38,13 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
       das_bus = 2 if self.CP.carFingerprint in RAM_CARS else 0
 
       # ACC cancellation
-      if CC.cruiseControl.cancel:
+      # FIX: Don't cancel cruise when MADS is in lateral-only mode with stock ACC
+      # Scoped to Pacifica Hybrid 2019-25 (tested platform) - maintainers can expand if needed
+      is_pacifica_hybrid = self.CP.carFingerprint == CAR.CHRYSLER_PACIFICA_2019_HYBRID
+      mads_lateral_only = CC_SP.mads.available and CC_SP.mads.active and not CC.enabled and is_pacifica_hybrid
+      should_cancel = CC.cruiseControl.cancel and not mads_lateral_only
+
+      if should_cancel:
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
 
